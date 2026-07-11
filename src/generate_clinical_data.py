@@ -2,90 +2,126 @@ import os
 import numpy as np
 import pandas as pd
 
-def generate_wilson_disease_cohort(n_samples=1000, random_state=42):
+def generate_treatment_cohort(n_samples=5000, random_state=42):
     """
-    Generates a domain-informed synthetic cohort for Wilson Disease.
-    Models clinically plausible relationships among biomarkers.
+    Generates a domain-informed synthetic cohort for Wilson Disease Pharmacogenomics.
+    Focuses on predicting Treatment Success (Zinc vs D-Penicillamine vs Trientine)
+    based on baseline clinical presentation and genetics.
     """
     np.random.seed(random_state)
     
-    # 1. Base demographics
-    age = np.random.normal(loc=25, scale=12, size=n_samples)
-    age = np.clip(age, 5, 70).astype(int) # WD can be diagnosed at various ages, usually younger
+    # 1. Baseline Demographics
+    age = np.clip(np.random.normal(loc=22, scale=10, size=n_samples), 5, 65).astype(int)
+    gender = np.random.choice(['Male', 'Female'], size=n_samples)
     
-    gender = np.random.choice(['Male', 'Female'], size=n_samples, p=[0.5, 0.5])
+    # 2. Genetics & Phenotype (The core of Pharmacogenomics)
+    # Severe truncating mutations usually present earlier and with hepatic failure.
+    # Missense mutations often present later with neurological symptoms.
+    mutation_class = np.random.choice(['Truncating', 'Missense', 'Compound Heterozygous'], p=[0.2, 0.5, 0.3], size=n_samples)
     
-    # 2. Key Genetic/Biochemical Drivers (Simulated latent severity)
-    # Let's say we have a latent 'genetic burden' that drives the severity
-    genetic_burden = np.random.normal(loc=50, scale=20, size=n_samples)
-    genetic_burden = np.clip(genetic_burden, 0, 100)
+    # Phenotype Assignment based on mutation
+    phenotype_probs = {
+        'Truncating': [0.7, 0.1, 0.2], # High Hepatic
+        'Missense': [0.2, 0.6, 0.2],   # High Neurologic
+        'Compound Heterozygous': [0.4, 0.4, 0.2] # Mixed
+    }
     
-    # 3. Clinical Biomarkers with defined relationships
-    # Low ceruloplasmin is a hallmark of WD (Normal is 20-35 mg/dL, WD is often < 10)
-    # Higher genetic burden -> Lower ceruloplasmin
-    ceruloplasmin = 25 - (genetic_burden / 5) + np.random.normal(0, 3, n_samples)
-    ceruloplasmin = np.clip(ceruloplasmin, 1, 40)
+    phenotype = []
+    for mut in mutation_class:
+        phenotype.append(np.random.choice(['Hepatic', 'Neurologic', 'Mixed'], p=phenotype_probs[mut]))
+    phenotype = np.array(phenotype)
     
-    # High urinary copper is a hallmark (Normal < 40 mcg/24h, WD often > 100)
-    # Lower ceruloplasmin and higher burden -> Higher urinary copper
-    urinary_copper = 30 + (100 - ceruloplasmin) * 2.5 + (genetic_burden * 1.5) + np.random.normal(0, 20, n_samples)
-    urinary_copper = np.clip(urinary_copper, 10, 500)
+    # 3. Baseline Biomarkers
+    baseline_free_copper = np.random.normal(loc=25, scale=10, size=n_samples)
+    baseline_free_copper = np.clip(baseline_free_copper, 10, 100) # Toxic free copper > 15 is diagnostic usually
     
-    # Liver damage (ALT, AST, Bilirubin)
-    # Higher urinary copper -> more hepatic accumulation -> more liver damage
-    alt = 20 + (urinary_copper / 5) + np.random.normal(0, 15, n_samples)
-    ast = 18 + (urinary_copper / 5.5) + np.random.normal(0, 12, n_samples)
-    bilirubin = 0.5 + (urinary_copper / 200) + np.random.normal(0, 0.3, n_samples)
+    baseline_urinary_copper = np.where(phenotype == 'Hepatic', 
+                                       np.random.normal(200, 50, n_samples), 
+                                       np.random.normal(120, 30, n_samples))
+    baseline_urinary_copper = np.clip(baseline_urinary_copper, 40, 500)
     
-    alt = np.clip(alt, 10, 300)
-    ast = np.clip(ast, 10, 300)
-    bilirubin = np.clip(bilirubin, 0.2, 10)
+    # Liver enzymes (higher in Hepatic phenotype)
+    baseline_alt = np.where(phenotype == 'Hepatic', np.random.normal(120, 40, n_samples), np.random.normal(40, 15, n_samples))
+    baseline_ast = np.where(phenotype == 'Hepatic', np.random.normal(100, 35, n_samples), np.random.normal(35, 12, n_samples))
     
-    # Kayser-Fleischer Rings (Ophthalmic sign, more common in neurological presentation)
-    kf_rings_prob = 1 / (1 + np.exp(-(genetic_burden - 60) / 10))
-    kf_rings = np.random.binomial(1, kf_rings_prob)
-    kf_rings = np.array(['Present' if x == 1 else 'Absent' for x in kf_rings])
+    baseline_alt = np.clip(baseline_alt, 10, 500)
+    baseline_ast = np.clip(baseline_ast, 10, 500)
     
-    # Neurological symptoms (more likely if KF rings are present and high copper)
-    neuro_prob = 1 / (1 + np.exp(-(urinary_copper - 200) / 50))
-    neurological_symptoms = np.random.binomial(1, neuro_prob)
-    neurological_symptoms = np.array(['Yes' if x == 1 else 'No' for x in neurological_symptoms])
+    # Leipzig Score at diagnosis (usually >= 4 for confirmed WD)
+    leipzig_score = np.clip(np.random.normal(loc=6, scale=1.5, size=n_samples), 4, 10).astype(int)
     
-    # 4. Target Variables
-    # Disease Severity (Continuous: 0 to 100)
-    disease_severity = (
-        (urinary_copper / 500) * 40 +
-        ((30 - ceruloplasmin) / 30) * 20 +
-        (alt / 300) * 20 +
-        (np.where(kf_rings == 'Present', 1, 0) * 10) +
-        (np.where(neurological_symptoms == 'Yes', 1, 0) * 10) +
-        np.random.normal(0, 5, n_samples)
-    )
-    disease_severity = np.clip(disease_severity, 0, 100)
+    # 4. Treatment Assignment
+    # Clinical guideline: Chelators (Penicillamine/Trientine) for acute/symptomatic. Zinc for maintenance/neurologic.
+    # We introduce some random assignment to allow the model to learn the counterfactuals.
+    treatment_probs = {
+        'Hepatic': [0.1, 0.6, 0.3], # Zinc, Penicillamine, Trientine
+        'Neurologic': [0.6, 0.2, 0.2],
+        'Mixed': [0.3, 0.4, 0.3]
+    }
+    
+    assigned_therapy = []
+    for pheno in phenotype:
+        assigned_therapy.append(np.random.choice(['Zinc', 'D-Penicillamine', 'Trientine'], p=treatment_probs[pheno]))
+    assigned_therapy = np.array(assigned_therapy)
+    
+    # Adherence to medication (1-10 scale). Zinc is usually better tolerated. D-Pen has side effects.
+    adherence = np.where(assigned_therapy == 'Zinc', 
+                         np.random.normal(8.5, 1.5, n_samples), 
+                         np.random.normal(6.5, 2.0, n_samples))
+    adherence = np.clip(adherence, 1, 10)
+    
+    # 5. Outcome Modeling (The "Ground Truth" Clinical Rules)
+    # Treatment is successful (1) if copper drops AND no severe adverse effects.
+    # - Zinc requires high adherence to work well. Works great for Neurologic. Fails often for acute Hepatic.
+    # - D-Penicillamine works great for Hepatic, but causes neurological worsening in 20% of Neurologic patients.
+    # - Trientine is a safer chelator but less potent than D-Pen.
+    
+    success_probability = np.zeros(n_samples)
+    
+    for i in range(n_samples):
+        prob = 0.5 # base probability
+        
+        # Adherence is king
+        prob += (adherence[i] - 5) * 0.05
+        
+        if assigned_therapy[i] == 'Zinc':
+            if phenotype[i] == 'Neurologic': prob += 0.2
+            if phenotype[i] == 'Hepatic' and baseline_urinary_copper[i] > 200: prob -= 0.3 # Not potent enough
+            if mutation_class[i] == 'Truncating': prob -= 0.1 # Severe disease needs strong chelation
+            
+        elif assigned_therapy[i] == 'D-Penicillamine':
+            if phenotype[i] == 'Hepatic': prob += 0.3
+            if phenotype[i] == 'Neurologic': prob -= 0.3 # Risk of paradoxical worsening
+            if baseline_free_copper[i] > 40: prob += 0.2 # Good for severe copper overload
+            
+        elif assigned_therapy[i] == 'Trientine':
+            if phenotype[i] == 'Mixed': prob += 0.2
+            if baseline_alt[i] > 200: prob += 0.1
+            
+        success_probability[i] = np.clip(prob, 0.05, 0.95)
+    
+    # 1 = Success (Copper normalized, clinically stable), 0 = Failure (Toxicity or Disease Progression)
+    treatment_success = np.random.binomial(1, success_probability)
     
     # Construct DataFrame
     df = pd.DataFrame({
-        'Age': age,
+        'Age_at_Diagnosis': age,
         'Gender': gender,
-        'Ceruloplasmin_mg_dL': ceruloplasmin,
-        'Urinary_Copper_mcg_24h': urinary_copper,
-        'ALT_U_L': alt,
-        'AST_U_L': ast,
-        'Bilirubin_mg_dL': bilirubin,
-        'Kayser_Fleischer_Rings': kf_rings,
-        'Neurological_Symptoms': neurological_symptoms,
-        'Disease_Severity': disease_severity
+        'Mutation_Class': mutation_class,
+        'Clinical_Phenotype': phenotype,
+        'Leipzig_Score': leipzig_score,
+        'Baseline_Free_Copper_mcg_dL': baseline_free_copper,
+        'Baseline_Urinary_Copper_mcg_24h': baseline_urinary_copper,
+        'Baseline_ALT_U_L': baseline_alt,
+        'Baseline_AST_U_L': baseline_ast,
+        'Assigned_Therapy': assigned_therapy,
+        'Medication_Adherence_Score': adherence,
+        'Treatment_Success_12m': treatment_success
     })
     
-    # 5. Introduce realistic missing values (MCAR / MAR)
-    # 5% missing ceruloplasmin
-    df.loc[df.sample(frac=0.05, random_state=1).index, 'Ceruloplasmin_mg_dL'] = np.nan
-    # 8% missing urinary copper
-    df.loc[df.sample(frac=0.08, random_state=2).index, 'Urinary_Copper_mcg_24h'] = np.nan
-    # 3% missing bilirubin
-    df.loc[df.sample(frac=0.03, random_state=3).index, 'Bilirubin_mg_dL'] = np.nan
-    # 4% missing KF rings assessment
-    df.loc[df.sample(frac=0.04, random_state=4).index, 'Kayser_Fleischer_Rings'] = np.nan
+    # Introduce missing values for realism
+    df.loc[df.sample(frac=0.06, random_state=1).index, 'Baseline_Free_Copper_mcg_dL'] = np.nan
+    df.loc[df.sample(frac=0.04, random_state=2).index, 'Baseline_Urinary_Copper_mcg_24h'] = np.nan
     
     return df
 
@@ -93,11 +129,10 @@ if __name__ == "__main__":
     data_dir = os.path.join(os.path.dirname(__file__), '..', 'data')
     os.makedirs(data_dir, exist_ok=True)
     
-    df = generate_wilson_disease_cohort(n_samples=1500)
+    df = generate_treatment_cohort(n_samples=10000)
     
-    output_path = os.path.join(data_dir, 'wilson_disease_cohort.csv')
+    output_path = os.path.join(data_dir, 'wd_treatment_cohort.csv')
     df.to_csv(output_path, index=False)
-    print(f"Synthetic cohort generated successfully at: {output_path}")
+    print(f"Synthetic pharmacogenomics cohort generated at: {output_path}")
     print(df.head())
-    print("\nMissing values summary:")
-    print(df.isnull().sum())
+    print(f"\nOverall Treatment Success Rate: {df['Treatment_Success_12m'].mean():.2f}")

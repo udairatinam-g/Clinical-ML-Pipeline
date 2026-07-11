@@ -1,72 +1,56 @@
-# Wilson Disease Clinical Prediction Pipeline
+# Pharmacogenomics and Personalized Therapy Prediction in Wilson's Disease
 
 ## Overview
-This repository contains an **end-to-end clinical machine learning pipeline for Wilson Disease severity prediction using a clinically informed synthetic dataset**.
+This repository contains an end-to-end **Personalized Medicine Machine Learning Pipeline** for predicting treatment success in confirmed Wilson's Disease patients. 
 
-Wilson Disease is a rare genetic disorder characterized by copper accumulation. Due to the scarcity and privacy restrictions of publicly available, patient-level clinical datasets, this project utilizes a **domain-informed synthetic cohort**. The dataset was generated based on published diagnostic criteria (e.g., Leipzig Score) to model clinically plausible relationships among biomarkers such as serum ceruloplasmin, urinary copper excretion, liver function tests, and neurological findings. 
+While many datasets focus on the *diagnosis* of Wilson's Disease, diagnosis is often confirmed via genetic testing or definitive biochemical assays. The true clinical challenge lies in **Disease Management**: predicting which therapy (Zinc vs. Chelators like D-Penicillamine or Trientine) will safely and effectively clear copper without causing paradoxical neurological worsening or severe hepatic side effects.
 
-The objective of this project is to develop and evaluate a reproducible machine learning pipeline while demonstrating advanced ML engineering skills, including:
-- Realistic clinical feature engineering
-- Robust data preprocessing and imputation
-- Hyperparameter optimization with Cross-Validation
-- Explainable AI (SHAP) for model interpretability
+Because large-scale, longitudinal pharmacogenomics datasets for Wilson's Disease are highly restricted, this project utilizes a **domain-informed synthetic treatment cohort (10,000 patients)**. The dataset was engineered to model clinically plausible treatment interactions based on patient phenotype, baseline copper burden, and ATP7B mutation class.
+
+## Key Objectives
+- **Treatment Success Prediction (Classification):** Predicting the probability of clinical stabilization at 12 months based on the assigned therapy and baseline biomarkers.
+- **Pharmacogenomic Feature Engineering:** Creating interaction flags (e.g., Neurologic Presentation + D-Penicillamine) and Copper Burden Indices.
+- **Explainable AI (SHAP):** Unpacking the model to explain *why* a specific treatment is recommended for a specific patient, a crucial requirement for clinical decision support systems.
 
 ## Repository Structure
 ```
-WilsonDiseasePrediction/
-├── data/                       # Synthetic clinical cohort data
-├── models/                     # Saved trained models (.pkl)
-├── notebooks/                  # EDA and experimentation notebooks
-├── outputs/                    # Generated plots, SHAP visuals, and metrics
+WilsonDisease_ML_Project/
+├── data/                       # Synthetic treatment cohort data (10,000 rows)
+├── models/                     # Saved trained classifiers (.pkl)
+├── outputs/                    # Classification metrics (ROC curves, Confusion Matrices) and SHAP visuals
 ├── src/
-│   ├── generate_clinical_data.py # Domain-grounded data synthesizer
+│   ├── generate_clinical_data.py # Domain-grounded therapy outcome synthesizer
 │   ├── preprocess.py           # scikit-learn ColumnTransformer pipeline
-│   ├── feature_engineering.py  # Derived clinical features (ratios, risk scores)
-│   ├── evaluate.py             # Evaluation metrics and error analysis
-│   ├── explainability.py       # SHAP integration
-│   └── train.py                # Main training and hyperparameter tuning script
+│   ├── feature_engineering.py  # Derived clinical features (Copper Burden Index, Therapy Risk Flags)
+│   ├── evaluate.py             # Classification evaluation (ROC-AUC, F1-Score)
+│   ├── explainability.py       # SHAP integration for treatment interaction
+│   └── train.py                # Main training, GridSearchCV tuning, and evaluation script
 ├── README.md
 └── requirements.txt
 ```
 
 ## Highlights
+### 1. 100% Novel Clinical Task
+Pivots from standard diagnostic classification to **Personalized Treatment Efficacy Prediction**. The model learns the complex, non-linear interactions between `Assigned_Therapy`, `Clinical_Phenotype`, and `Baseline_Free_Copper`.
 
-### 1. Domain-Grounded Synthetic Cohort
-Instead of using purely random noise, the dataset models real physiological relationships:
-- Low Ceruloplasmin -> Higher Free Copper -> Higher Urinary Copper
-- Higher Urinary Copper -> Increased Hepatic Damage (elevated AST/ALT)
-- Increased Hepatic/Neurologic involvement -> Higher Disease Severity Score
-
-### 2. Robust Preprocessing
-Real healthcare data is messy. This pipeline handles missing values using a `ColumnTransformer` combined with `SimpleImputer` (median for numeric, most frequent for categorical), and standardizes numerical features.
-
-### 3. Feature Engineering
-Engineered predictive features to aid model learning, such as:
-- **Copper-Ceruloplasmin Ratio**
-- **De Ritis Ratio (AST/ALT)**
-- **Hepatic Risk Score**
-
-### 4. Hyperparameter Tuning & Cross-Validation
-Compares multiple models (Linear Regression, Random Forest, Gradient Boosting, XGBoost, LightGBM) using `GridSearchCV` with 5-Fold Cross Validation.
-
-### 5. Explainable AI (SHAP)
+### 2. Explainable AI (SHAP)
 Integrates `shap` to crack open the "black box" of tree-based models, providing:
-- Feature Importance (Summary Plot)
-- Individual Patient Predictions (Waterfall and Force Plots)
+- Feature Importance (Summary Plot) showing the impact of the Assigned Therapy.
+- Individual Patient Predictions (Waterfall Plots) showing how a patient's specific mutation class influenced their predicted treatment success.
 
 ## How to Run
 1. Install dependencies:
    ```bash
    pip install -r requirements.txt
    ```
-2. Generate the synthetic clinical cohort:
+2. Generate the synthetic pharmacogenomics cohort:
    ```bash
    python src/generate_clinical_data.py
    ```
-3. Run the training pipeline (trains models, generates metrics and plots):
+3. Run the training pipeline (trains classifiers, generates metrics and SHAP plots):
    ```bash
    python src/train.py
    ```
 
 ## Results
-All output plots (learning curves, SHAP summary plots, error analysis) and evaluation metrics are automatically saved to the `outputs/` directory for review.
+All output plots (ROC curves, Confusion Matrices, SHAP summary plots) and classification metrics are automatically saved to the `outputs/` directory for review.
